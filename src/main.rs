@@ -1,88 +1,115 @@
-use pixels::{Pixels, SurfaceTexture};
-use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, Event, MouseButton, WindowEvent};
-use winit::event_loop::{ControlFlow, EventLoop};
-use winit::window::WindowBuilder;
+use pixels::{Pixels, PixelsBuilder, SurfaceTexture, wgpu};
+use winit::application::ApplicationHandler;
+use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::{Window, WindowId};
+use image::{ImageBuffer, Rgba, RgbaImage};
 
 
-fn main() {
-    let canvas_size: (u32, u32) = (800, 600);
-    let event_loop = EventLoop::new();
-    let window = WindowBuilder::new()
-        .with_title("Gvim")
-        .with_inner_size(PhysicalSize::new(canvas_size.0, canvas_size.1))
-        .build(&event_loop)
-        .expect("Failed to create window");
-
-    let size = window.inner_size();
-    let surface = SurfaceTexture::new(size.width, size.height, &window);
-    let mut pixels = Pixels::new(canvas_size.0, canvas_size.1, surface).expect("Failed to create Pixels");
-
-    // Owned canvas buffer (RGBA) initialized white
-    let mut canvas = vec![255u8; (canvas_size.0 * canvas_size.1 * 4) as usize];
-    let mut drawing = false;
-
-    event_loop.run(move |event, _, control_flow| {
-        *control_flow = ControlFlow::Wait;
-
-        match event {
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => {
-                *control_flow = ControlFlow::Exit;
-            }
-            Event::WindowEvent {
-                event: WindowEvent::Resized(new_size),
-                ..
-            } => {
-                pixels.resize_surface(new_size.width, new_size.height).ok();
-            }
-            Event::WindowEvent {
-                event: WindowEvent::MouseInput { state, button, .. },
-                ..
-            } => {
-                if button == MouseButton::Left {
-                    drawing = state == ElementState::Pressed;
-                }
-            }
-            Event::WindowEvent {
-                event: WindowEvent::CursorMoved { position, .. },
-                ..
-            } => {
-                let size = window.inner_size();
-                if drawing {
-                    let x = (position.x as u32).saturating_sub((size.width - canvas_size.0) /2) ;
-                    let y = (position.y as u32).saturating_sub((size.height - canvas_size.1)/2) ;
-
-                    draw_brush(&mut canvas, x as i32, y as i32, canvas_size);
-                    window.request_redraw();
-                }
-            }
-            Event::RedrawRequested(_) => {
-                // copy our canvas into the pixel frame and render
-                let frame = pixels.get_frame_mut();
-                frame.copy_from_slice(&canvas);
-                if pixels.render().is_err() {
-                    *control_flow = ControlFlow::Exit;
-                    return;
-                }
-            }
-            _ => {}
-        }
-    });
+#[derive(Default)]
+struct App<'a> {
+    window: Option<&'a Window>,
+    pixels: Option<Pixels<'a>>,
+    canvas: Option<RgbaImage>,
+    drawing: bool,
+    canvas_size: (u32, u32),
 }
 
-fn draw_brush(frame: &mut [u8], x: i32, y: i32, size: (u32, u32)) {
+impl ApplicationHandler for App<'_> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let canvas_size = self.canvas_size;
+        let window = event_loop.create_window(Window::default_attributes()).unwrap();
+        let window: &'static Window = Box::leak(Box::new(window));
+        let size = window.inner_size();
+
+        let surface = SurfaceTexture::new(size.width, size.height, window);
+
+        let mut builder = PixelsBuilder::new(size.width, size.height, surface);
+        builder = builder.request_adapter_options(wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: None,
+            force_fallback_adapter: false,
+        });
+        let mut pixels = builder.build().expect("create pixels");
+        pixels.set_present_mode(wgpu::PresentMode::Fifo);
+
+
+        // let pixels = Pixels::new(canvas_size.0, canvas_size.1, surface).expect("Failed to create Pixels");
+        self.window = Some(window);
+        self.pixels = Some(pixels);
+
+        let canvas = RgbaImage::from_pixel(canvas_size.0, canvas_size.1, Rgba([255, 255, 255, 255]));
+
+        self.canvas = Some(canvas);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => {
+                event_loop.exit();
+            }
+            WindowEvent::Resized(new_size) => {
+                if let Some(p) = &mut self.pixels {
+                    p.resize_surface(new_size.width, new_size.height).ok();
+                }
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                if button == MouseButton::Left {
+                    self.drawing = state == ElementState::Pressed;
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                if self.drawing {
+                    if let Some(window) = self.window {
+                        let size = window.inner_size();
+                        let x = (position.x as u32).saturating_sub((size.width - self.canvas_size.0) / 2);
+                        let y = (position.y as u32).saturating_sub((size.height - self.canvas_size.1) / 2);
+                        if let Some(ref mut canvas) = self.canvas {
+                            draw_brush(canvas, x as i32, y as i32, self.canvas_size);
+                        }
+                        window.request_redraw();
+                    }
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                if let (Some(pixels), Some(canvas)) = (self.pixels.as_mut(), self.canvas.as_ref()) {
+                    let frame = pixels.frame_mut();
+                    frame.copy_from_slice(canvas.as_raw());
+                    if pixels.render().is_err() {
+                        event_loop.exit();
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+}
+
+fn main() {
+    let mut app = App {
+        window: None,
+        pixels: None,
+        canvas: None,
+        drawing: false,
+        canvas_size: (800, 600),
+    };
+
+    let event_loop = EventLoop::new().unwrap();
+    event_loop.set_control_flow(ControlFlow::Wait);
+    event_loop.run_app(&mut app);
+}
+
+fn draw_brush(
+    img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>,
+    x: i32,
+    y: i32,
+    size: (u32, u32),
+) {
     let brush = 4i32;
     for yy in (y - brush)..=(y + brush) {
         for xx in (x - brush)..=(x + brush) {
             if xx >= 0 && yy >= 0 && xx < size.0 as i32 && yy < size.1 as i32 {
-                let idx = ((yy as u32 * size.0 + xx as u32) * 4) as usize;
-                frame[idx] = 0;
-                frame[idx + 1] = 0;
-                frame[idx + 2] = 0;
-                frame[idx + 3] = 255;
+                img.put_pixel(xx as u32, yy as u32, Rgba([0, 0, 0, 255]));
             }
         }
     }
