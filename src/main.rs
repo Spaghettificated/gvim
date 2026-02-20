@@ -20,15 +20,17 @@ struct App<'a> {
     canvas: Option<RgbaImage>,
     drawing: bool,
     canvas_size: (u32, u32),
-    brush: Option<Point<u32>>
+    brush: Option<Point<u32>>,
+    palette: Vec<Rgba<u8>>,
+    color: Option<Rgba<u8>>,
 }
 impl App<'_> {
     fn draw(&mut self){
         if self.drawing {
             if let Some(ref mut canvas) = self.canvas {
-                if let Some(brush) = self.brush {
+                if let (Some(brush), Some(color)) = (self.brush, self.color) {
                     
-                    draw_brush(canvas, brush.x as i32, brush.y as i32, self.canvas_size);
+                    draw_brush(canvas, brush.x as i32, brush.y as i32, self.canvas_size, color);
                 }
             }
             if let Some(window) = self.window {
@@ -100,19 +102,60 @@ impl ApplicationHandler for App<'_> {
                     }
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } => {
+                let digit = event.text.and_then(|t| t.parse::<usize>().ok());
+                if let Some(mut i) = digit {
+                    i = if i==0 {10} else {i-1};
+                    self.color = self.palette.get(i).copied().or(self.color);
+                }
+            }
             _ => (),
         }
     }
 }
 
 fn main() -> Result<(),EventLoopError> {
+    // pallete: https://lospec.com/palette-list/beetbit
+    // let palette = vec![
+    //     0x23060fFFu32, // the last color put as first
+    //     0xfff5b5FFu32,
+    //     0x38be77FFu32,
+    //     0x228f55FFu32,
+    //     0x126133FFu32,
+    //     0x74740aFFu32,
+    //     0xb2ad14FFu32,
+    //     0xffbe3fFFu32,
+    //     0xd16110FFu32,
+    //     0x872506FFu32,
+    //     0x58061eFFu32,
+    //     0x910631FFu32,
+    //     0xf1164bFFu32,
+    //     0xa98fa3FFu32,
+    //     0x6e4d70FFu32,
+    //     0x471847FFu32,
+    // ];
+    // pallete: https://lospec.com/palette-list/rust-gold-8
+    let palette = vec![
+        0xf6cd26ffu32,
+        0xac6b26ffu32,
+        0x563226ffu32,
+        0x331c17ffu32,
+        0xbb7f57ffu32,
+        0x725956ffu32,
+        0x393939ffu32,
+        0x202020ffu32,
+    ];
+    let palette: Vec<Rgba<u8>> = palette.into_iter().map(|x| Rgba::from(u32::to_be_bytes(x))).collect();
+    let c = palette[0].clone();
     let mut app = App {
         window: None,
         pixels: None,
         canvas: None,
         drawing: false,
         canvas_size: (800, 600),
-        brush: None
+        brush: None,
+        palette: palette,
+        color: Some(c),
     };
 
     let event_loop = EventLoop::new().unwrap();
@@ -134,8 +177,9 @@ fn draw_brush(
     x: i32,
     y: i32,
     size: (u32, u32),
+    color: Rgba<u8>,
 ) {
-    let color = Rgba([0, 0, 0, 255]);
+    // let color = Rgba([0, 0, 0, 255]);
     // let r = 15;
     // draw_filled_circle_mut(img, (x,y), r, color);
     let r = 15.;
