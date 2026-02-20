@@ -1,3 +1,4 @@
+use imageproc::drawing::draw_filled_circle_mut;
 use pixels::{Pixels, PixelsBuilder, SurfaceTexture, wgpu};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, WindowEvent};
@@ -105,12 +106,5 @@ fn draw_brush(
     y: i32,
     size: (u32, u32),
 ) {
-    let brush = 4i32;
-    for yy in (y - brush)..=(y + brush) {
-        for xx in (x - brush)..=(x + brush) {
-            if xx >= 0 && yy >= 0 && xx < size.0 as i32 && yy < size.1 as i32 {
-                img.put_pixel(xx as u32, yy as u32, Rgba([0, 0, 0, 255]));
-            }
-        }
-    }
+    draw_filled_circle_mut(img, (x,y), 5, Rgba([0, 0, 0, 255]));
 }
