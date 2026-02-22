@@ -114,6 +114,10 @@ impl ApplicationHandler for App<'_> {
     }
 }
 
+const GRID_SIZE: f32 = 15.;
+
+fn GRID_HALF() -> f32 {f32::cos(PI/6.) * GRID_SIZE}
+
 fn main() -> Result<(),EventLoopError> {
     // pallete: https://lospec.com/palette-list/beetbit
     // let palette = vec![
@@ -179,10 +183,44 @@ fn draw_brush(
     size: (u32, u32),
     color: Rgba<u8>,
 ) {
+    let (x1,y1) = (x,y);
     // let color = Rgba([0, 0, 0, 255]);
     // let r = 15;
-    // draw_filled_circle_mut(img, (x,y), r, color);
-    let r = 15.;
-    let hex = hexagon(r).map(|p| p + Point::new(x, y));
+
+    //https://www.redblobgames.com/grids/hexagons/#pixel-to-hex
+    //https://www.redblobgames.com/grids/hexagons/#rounding
+    // let size = GRID_HALF();
+    let size = GRID_SIZE;
+    let (x,y) = (x as f32 / size, y as f32 / size);
+    let root = f32::sqrt(3.);
+    let q1 = root * (x as f32) / 3. - (y as f32) / 3.;
+    let r1 =                           2. * (y as f32) / 3.;
+    let s1 = -q1 -r1;
+
+
+    // let mut q = q1 - q1.rem_euclid(GRID_HALF());
+    // let mut r = r1 - r1.rem_euclid(GRID_HALF());
+    // let mut s = s1 - s1.rem_euclid(GRID_HALF());
+    let mut q = q1.round();
+    let mut r = r1.round();
+    let mut s = s1.round();
+
+    let q_diff =  f32::abs(q - q1);
+    let r_diff =  f32::abs(r - r1);
+    let s_diff =  f32::abs(s - s1);
+
+    if q_diff > r_diff && q_diff > s_diff{
+        q = -r-s
+    } else if r_diff > s_diff{
+        r = -q-s
+    } else{
+        s = -q-r
+    }
+    let x = root * q + root * r / 2.;
+    let y =              3. * r /2.;
+    let (x,y) = (x as f32 * size, y as f32 * size);
+
+    let hex = hexagon(GRID_SIZE).map(|p| p + Point::new(x as i32, y as i32));
     draw_polygon_mut(img, &hex, color);
+    // draw_filled_circle_mut(img, (x1,y1), 2, Rgba([0, 0, 0, 255]));
 }
