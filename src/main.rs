@@ -9,11 +9,13 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 use image::{ImageBuffer, Rgba, RgbaImage};
 
+use crate::brush::{Brush, CircleBrush, HexBrush};
 use crate::hex::hexagon;
 use crate::palletes::palette_from_raw;
 
 pub mod hex;
 pub mod palletes;
+pub mod brush;
 
 #[derive(Default)]
 struct App<'a> {
@@ -22,16 +24,20 @@ struct App<'a> {
     canvas: Option<RgbaImage>,
     drawing: bool,
     canvas_size: (u32, u32),
-    brush: Option<Point<u32>>,
+    cursor: Option<Point<f32>>,
     palette: Vec<Rgba<u8>>,
     color: Option<Rgba<u8>>,
+    brush: Option<Box<dyn Brush>>,
 }
 impl App<'_> {
     fn draw(&mut self){
         if self.drawing {
             if let Some(ref mut canvas) = self.canvas {
-                if let (Some(brush), Some(color)) = (self.brush, self.color) {
-                    draw_brush(canvas, brush.x as i32, brush.y as i32, color);
+                if let (Some(cursor), Some(color)) = (self.cursor, self.color) {
+                    if let Some(brush) = &mut self.brush {
+                        brush.draw(canvas, cursor, color);
+                    }
+
                 }
             }
             if let Some(window) = self.window {
@@ -88,9 +94,9 @@ impl ApplicationHandler for App<'_> {
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some(window) = self.window {
                     let size = window.inner_size();
-                    let x = (position.x as u32).saturating_sub((size.width - self.canvas_size.0) / 2);
-                    let y = (position.y as u32).saturating_sub((size.height - self.canvas_size.1) / 2);
-                    self.brush = Some(Point::new(x, y));
+                    let x = position.x as f32 - ((size.width as f32 - self.canvas_size.0 as f32) / 2.);
+                    let y = position.y as f32 - ((size.height as f32 - self.canvas_size.1 as f32) / 2.);
+                    self.cursor = Some(Point::new(x, y));
                 }
                 self.draw();
             }
@@ -115,9 +121,6 @@ impl ApplicationHandler for App<'_> {
     }
 }
 
-const GRID_SIZE: f32 = 15.;
-
-// fn GRID_HALF() -> f32 {f32::cos(PI/6.) * GRID_SIZE}
 
 fn main() -> Result<(),EventLoopError> {
     let palette: Vec<Rgba<u8>> = palette_from_raw(&palletes::RUST_GOLD);
@@ -128,9 +131,10 @@ fn main() -> Result<(),EventLoopError> {
         canvas: None,
         drawing: false,
         canvas_size: (800, 600),
-        brush: None,
+        cursor: None,
         palette: palette,
         color: Some(c),
+        brush: Some(Box::new(HexBrush{size: 15.}))
     };
 
     let event_loop = EventLoop::new().unwrap();
@@ -139,15 +143,3 @@ fn main() -> Result<(),EventLoopError> {
 }
 
 
-fn draw_brush(
-    img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>,
-    x: i32,
-    y: i32,
-    color: Rgba<u8>,
-) {
-    let (x,y) = hex::nearest_center(x as f32, y as f32, GRID_SIZE);
-
-    let hex = hexagon(GRID_SIZE).map(|p| p + Point::new(x.round() as i32, y.round() as i32));
-    draw_polygon_mut(img, &hex, color);
-    // draw_filled_circle_mut(img, (x1,y1), 2, Rgba([0, 0, 0, 255]));
-}
