@@ -9,15 +9,16 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 use image::{ImageBuffer, Rgba, RgbaImage};
 
-use crate::brush::{Brush, CircleBrush, HexBrush};
+use crate::brush::{Brush, CircleBrush, HexBrush, RandomizerHexBrush};
 use crate::hex::hexagon;
 use crate::palletes::palette_from_raw;
 
 pub mod hex;
 pub mod palletes;
 pub mod brush;
+pub mod app;
 
-#[derive(Default)]
+// #[derive(Default)]
 struct App<'a> {
     window: Option<&'a Window>,
     pixels: Option<Pixels<'a>>,
@@ -132,9 +133,10 @@ fn main() -> Result<(),EventLoopError> {
         drawing: false,
         canvas_size: (800, 600),
         cursor: None,
-        palette: palette,
+        palette: palette.clone(),
         color: Some(c),
-        brush: Some(Box::new(HexBrush{size: 15.}))
+        // brush: Some(Box::new(HexBrush{size: 15.}))
+        brush: Some(Box::new(RandomizerHexBrush{size: 15., colors: palette.clone()}))
     };
 
     let event_loop = EventLoop::new().unwrap();
