@@ -1,5 +1,4 @@
 
-use imageproc::drawing::draw_polygon_mut;
 use imageproc::point::Point;
 use pixels::{Pixels, PixelsBuilder, SurfaceTexture, wgpu};
 use winit::application::ApplicationHandler;
@@ -7,16 +6,16 @@ use winit::error::EventLoopError;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
-use image::{ImageBuffer, Rgba, RgbaImage};
+use image::{Rgba, RgbaImage};
 
-use crate::brush::{Brush, CircleBrush, HexBrush, RandomizerHexBrush};
-use crate::hex::hexagon;
+use crate::brush::{Brush, HexBrush, RandomizerHexBrush};
 use crate::palletes::palette_from_raw;
 
 pub mod hex;
 pub mod palletes;
 pub mod brush;
 pub mod app;
+pub mod window;
 
 // #[derive(Default)]
 struct App<'a> {
@@ -57,13 +56,13 @@ impl ApplicationHandler for App<'_> {
 
         let surface = SurfaceTexture::new(size.width, size.height, window);
 
-        let mut builder = PixelsBuilder::new(size.width, size.height, surface);
-        builder = builder.request_adapter_options(wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: None,
-            force_fallback_adapter: false,
-        });
-        let mut pixels = builder.build().expect("create pixels");
+        let mut pixels = PixelsBuilder::new(size.width, size.height, surface)
+            .request_adapter_options(wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                force_fallback_adapter: false,
+            })
+            .build().expect("create pixels");
         pixels.set_present_mode(wgpu::PresentMode::Fifo);
 
 
@@ -105,6 +104,9 @@ impl ApplicationHandler for App<'_> {
                 if let (Some(pixels), Some(canvas)) = (self.pixels.as_mut(), self.canvas.as_ref()) {
                     let frame = pixels.frame_mut();
                     frame.copy_from_slice(canvas.as_raw());
+                    for i in 0..50{
+                        frame[i] = 0;
+                    }
                     if pixels.render().is_err() {
                         event_loop.exit();
                     }
@@ -135,8 +137,8 @@ fn main() -> Result<(),EventLoopError> {
         cursor: None,
         palette: palette.clone(),
         color: Some(c),
-        // brush: Some(Box::new(HexBrush{size: 15.}))
-        brush: Some(Box::new(RandomizerHexBrush{size: 15., colors: palette.clone()}))
+        brush: Some(Box::new(HexBrush{size: 15.}))
+        // brush: Some(Box::new(RandomizerHexBrush{size: 15., colors: palette.clone()}))
     };
 
     let event_loop = EventLoop::new().unwrap();
